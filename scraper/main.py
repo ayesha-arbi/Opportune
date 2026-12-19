@@ -9,6 +9,8 @@ from scraper.sources.unstop import scrape_unstop
 from scraper.sources.grantsgov import scrape_grants_gov
 from scraper.sources.social import scrape_bluesky, scrape_x
 from scraper.sources.wordpress import scrape_wordpress_source
+from scraper.sources.youthop import scrape_youthop
+from scraper.sources.for9a import scrape_for9a
 from scraper.config import SOURCES
 from scraper.db import upsert_opportunity, deactivate_expired_opportunities
 from scraper.agentic_crawler import main as run_agentic_crawler
@@ -74,6 +76,8 @@ def run_legacy_pipeline(run_agentic):
         {"name": "Grants.gov", "fn": scrape_grants_gov},
         {"name": "Bluesky", "fn": scrape_bluesky},
         {"name": "X", "fn": scrape_x},
+        {"name": "Youth Opportunities", "fn": scrape_youthop},
+        {"name": "For9a", "fn": scrape_for9a},
     ]
 
     # WordPress-based aggregators (config-driven)

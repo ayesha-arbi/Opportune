@@ -257,6 +257,54 @@ BRIGHTSCHOLARSHIP = SourceConfig(
     default_remote=False,
 )
 
+GLOBAL_YOUTH_OP = SourceConfig(
+    name="global_youth_op",
+    display_name="Global Youth Opportunities",
+    base_url="https://globalyouthop.com",
+    discovery_method="wp_rest_api",
+    discovery_endpoint="/wp-json/wp/v2/posts",
+    excluded_categories=["Examination Results", "Uncategorized"],
+    limit=10,
+    check_title_for_deadline=True,
+    default_remote=False,
+)
+
+OPPORTUNITIES_FOR_YOUTH = SourceConfig(
+    name="opportunities_for_youth",
+    display_name="Opportunities for Youth",
+    base_url="https://opportunitiesforyouth.org",
+    discovery_method="rss_feed",
+    discovery_endpoint="/feed/",
+    excluded_categories=["Jobs"],
+    limit=10,
+    check_title_for_deadline=True,
+    default_remote=False,
+)
+
+FUNDS_FOR_NGOS = SourceConfig(
+    name="funds_for_ngos",
+    display_name="FundsforNGOs",
+    base_url="https://www2.fundsforngos.org",
+    discovery_method="wp_rest_api",
+    discovery_endpoint="/wp-json/wp/v2/posts",
+    excluded_categories=["Uncategorized"],
+    limit=10,
+    check_title_for_deadline=True,
+    default_remote=False,
+)
+
+CURIOSS = SourceConfig(
+    name="curioss",
+    display_name="CURIOSS Funding Opportunities",
+    base_url="https://curioss.org",
+    discovery_method="rss_feed",
+    discovery_endpoint="/resources/funding-opportunities/index.xml",
+    excluded_categories=["Uncategorized"],
+    limit=10,
+    check_title_for_deadline=True,
+    default_remote=False,
+)
+
 # All available source configs
 SOURCES: dict[str, SourceConfig] = {
     "opportunities_corners": OPPORTUNITIES_CORNERS,
@@ -275,6 +323,10 @@ SOURCES: dict[str, SourceConfig] = {
     "scholarship_union": SCHOLARSHIP_UNION,
     "opportunities_info": OPPORTUNITIES_INFO,
     "brightscholarship": BRIGHTSCHOLARSHIP,
+    "global_youth_op": GLOBAL_YOUTH_OP,
+    "opportunities_for_youth": OPPORTUNITIES_FOR_YOUTH,
+    "funds_for_ngos": FUNDS_FOR_NGOS,
+    "curioss": CURIOSS,
 }
 
 def get_source_config(name: str) -> SourceConfig:
