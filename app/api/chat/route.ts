@@ -185,7 +185,7 @@ const RESEARCH_OPPORTUNITY_TOOL: ToolSchema = {
   function: {
     name: "research_opportunity",
     description:
-      "Deep-research ONE opportunity from a previous search_opportunities result: fetches its official page and returns factual requirements, selection criteria, the deadline as stated on the page, and notable facts — each with sources. Use when the user asks for details, eligibility specifics, or 'should I apply' guidance about a specific opportunity. Fails honestly when the page can't be fetched.",
+      "Deep-research ONE opportunity from a previous search_opportunities result: reads its official pages (including linked alumni/cohort, FAQ, eligibility, and application pages) and returns factual background, requirements, selection criteria, past alumni/winners analysis, application process and tips, and the verified deadline — each with sources. Use when the user asks for details, past alumni, eligibility specifics, or application guidance about one specific opportunity. Fails honestly when pages can't be fetched.",
     parameters: {
       type: "object",
       properties: {
@@ -315,7 +315,10 @@ async function executeSearchOpportunities(
         );
         const rows = ids
           .map((id) => byId.get(id))
-          .filter((row): row is Opportunity => Boolean(row));
+          .filter((row): row is Opportunity => Boolean(row))
+          .filter(
+            (row) => !row.deadline || new Date(row.deadline).getTime() >= Date.now(),
+          );
         const filtered = filterByEducationAndKeywords(rows, args);
         if (filtered.length > 0) return filtered;
       }
@@ -332,6 +335,7 @@ async function executeSearchOpportunities(
     .from("opportunities")
     .select("*")
     .eq("is_active", true)
+    .or(`deadline.is.null,deadline.gte.${nowIso}`)
     .order("deadline", { ascending: true, nullsFirst: false })
     .limit(limit);
 
@@ -408,6 +412,7 @@ async function executeSearchOpportunities(
     .from("opportunities")
     .select("*")
     .eq("is_active", true)
+    .or(`deadline.is.null,deadline.gte.${nowIso}`)
     .order("deadline", { ascending: true, nullsFirst: false })
     .limit(limit);
   const upcoming = ((fallback ?? []) as Opportunity[]).filter(
@@ -419,6 +424,7 @@ async function executeSearchOpportunities(
     .from("opportunities")
     .select("*")
     .eq("is_active", true)
+    .or(`deadline.is.null,deadline.gte.${nowIso}`)
     .order("updated_at", { ascending: false })
     .limit(Math.min(limit, 5));
   return (recent ?? []) as Opportunity[];
@@ -755,12 +761,16 @@ export async function POST(req: Request) {
                         origin: research.origin,
                         fetched_url: research.report.fetched_url,
                         summary: research.report.summary,
+                        background: research.report.background,
                         requirements: research.report.requirements,
                         selection_criteria: research.report.selection_criteria,
                         verified_deadline: research.report.verified_deadline,
                         db_deadline: check?.db_deadline ?? null,
                         deadline_check: check?.status ?? null,
                         past_winners: research.report.past_winners,
+                        past_alumni: research.report.past_alumni,
+                        application_process: research.report.application_process,
+                        application_tips: research.report.application_tips,
                         notable_facts: research.report.notable_facts,
                         sources: research.report.sources,
                       }

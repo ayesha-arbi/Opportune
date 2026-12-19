@@ -57,21 +57,33 @@ def upsert_opportunity(data: Dict[str, Any]) -> bool:
         logger.error(f"Failed to upsert opportunity '{data.get('title')}': {e}")
         return False
 
-def deactivate_expired_opportunities() -> int:
+def delete_expired_opportunities() -> int:
+    """Hard-delete opportunities whose deadline has passed.
+
+    Cascades to user_opportunities and opportunity_research so the app only
+    ever holds fresh, actionable opportunities.
+    """
     try:
         supabase = get_supabase_client()
         now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        
-        # Deactivate opportunities whose deadline is in the past
+
+        # NULL deadlines are treated as rolling and never match `< now`.
         res = supabase.table("opportunities") \
-            .update({"is_active": False}) \
-            .eq("is_active", True) \
+            .select("id") \
             .lt("deadline", now_iso) \
             .execute()
+        ids = [row["id"] for row in (res.data or []) if row.get("id")]
+        if not ids:
+            logger.info("No expired opportunities to delete.")
+            return 0
 
-        count = len(res.data) if res.data else 0
-        logger.info(f"Deactivated {count} expired opportunities.")
-        return count
+        deleted = 0
+        for start in range(0, len(ids), 100):
+            chunk = ids[start:start + 100]
+            supabase.table("opportunities").delete().in_("id", chunk).execute()
+            deleted += len(chunk)
+        logger.info(f"Deleted {deleted} expired opportunities.")
+        return deleted
     except Exception as e:
-        logger.error(f"Error deactivating expired opportunities: {e}")
+        logger.error(f"Error deleting expired opportunities: {e}")
         return 0

@@ -100,6 +100,16 @@ export function ResearchCard({ research }: { research: ResearchMessage }) {
         </p>
       ) : (
         <div className="mt-3 space-y-4">
+          {report.background ? (
+            <div>
+              <h4 className="text-[13px] font-semibold text-text-tertiary">
+                Background
+              </h4>
+              <p className="mt-1 text-sm leading-relaxed text-text-secondary">
+                {report.background}
+              </p>
+            </div>
+          ) : null}
           <p className="text-sm leading-relaxed text-text-secondary">
             {report.summary}
           </p>
@@ -126,16 +136,45 @@ export function ResearchCard({ research }: { research: ResearchMessage }) {
             items={report.selection_criteria}
           />
 
-          {report.past_winners ? (
+          {report.past_alumni || report.past_winners ? (
             <div>
               <h4 className="text-[13px] font-semibold text-text-tertiary">
-                Past winners / cohorts
+                Past winners / alumni
               </h4>
-              <p className="mt-1 text-sm text-text-secondary">
-                {report.past_winners}
-              </p>
+              {report.past_alumni?.summary ? (
+                <p className="mt-1 text-sm text-text-secondary">
+                  {report.past_alumni.summary}
+                </p>
+              ) : report.past_winners ? (
+                <p className="mt-1 text-sm text-text-secondary">
+                  {report.past_winners}
+                </p>
+              ) : null}
+              {report.past_alumni && report.past_alumni.notable_alumni.length > 0 ? (
+                <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-text-secondary">
+                  {report.past_alumni.notable_alumni.map((item, index) => (
+                    <li key={index}>{item}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {report.past_alumni && report.past_alumni.patterns.length > 0 ? (
+                <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-text-secondary">
+                  {report.past_alumni.patterns.map((item, index) => (
+                    <li key={index}>{item}</li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           ) : null}
+
+          <ListSection
+            title="Application process"
+            items={report.application_process ?? []}
+          />
+          <ListSection
+            title="Application tips"
+            items={report.application_tips ?? []}
+          />
 
           {report.notable_facts.length > 0 ? (
             <div>

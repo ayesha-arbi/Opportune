@@ -142,6 +142,7 @@ export default async function DashboardPage() {
       .from("opportunities")
       .select("*")
       .eq("is_active", true)
+      .or(`deadline.is.null,deadline.gte.${nowIso}`)
       .order("created_at", { ascending: false })
       .limit(4),
   ]);

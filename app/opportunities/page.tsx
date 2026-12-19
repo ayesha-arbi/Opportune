@@ -11,12 +11,6 @@ import type { Opportunity, TrackerStatus } from "@/types/database";
 const selectClasses =
   "h-10 rounded-xl border border-[rgba(36,26,28,0.10)] bg-white/65 px-3 text-sm text-text-primary focus:border-text-primary focus:outline-none";
 
-const WINDOWS = [
-  { value: "upcoming", label: "Upcoming" },
-  { value: "all", label: "All" },
-  { value: "past", label: "Past deadlines" },
-] as const;
-
 export default function OpportunitiesPage() {
   const [items, setItems] = useState<Opportunity[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -27,7 +21,6 @@ export default function OpportunitiesPage() {
   const [debouncedQ, setDebouncedQ] = useState("");
   const [type, setType] = useState("");
   const [remote, setRemote] = useState(false);
-  const [windowFilter, setWindowFilter] = useState<string>("upcoming");
   const [sort, setSort] = useState<"deadline" | "newest">("deadline");
   const [offset, setOffset] = useState(0);
   const limit = 24;
@@ -47,7 +40,6 @@ export default function OpportunitiesPage() {
         const params = new URLSearchParams({
           limit: String(limit),
           offset: String(nextOffset),
-          window: windowFilter,
           sort,
         });
         if (debouncedQ) params.set("q", debouncedQ);
@@ -81,7 +73,7 @@ export default function OpportunitiesPage() {
         if (!append) setItems([]);
       }
     },
-    [debouncedQ, type, remote, windowFilter, sort, limit],
+    [debouncedQ, type, remote, sort, limit],
   );
 
   // Reload from the top whenever a filter changes.
@@ -151,18 +143,6 @@ export default function OpportunitiesPage() {
               {OPPORTUNITY_TYPES.map((value) => (
                 <option key={value} value={value}>
                   {value.charAt(0).toUpperCase() + value.slice(1)}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Deadline window"
-              value={windowFilter}
-              onChange={(event) => setWindowFilter(event.target.value)}
-              className={selectClasses}
-            >
-              {WINDOWS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
                 </option>
               ))}
             </select>

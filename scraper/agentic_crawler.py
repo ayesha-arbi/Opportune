@@ -40,11 +40,11 @@ logging.basicConfig(
 logger = logging.getLogger("scraper.agentic_crawler")
 
 # Configuration
-# Seeds cover the aggregator sites; devpost.com is included because its listing
-# blocks plain requests (403) and its hackathon tiles link to
-# <slug>.devpost.com microsites, which Crawl4AI renders correctly. mlh.io is
-# NOT included: its event cards link to external hackathon sites outside this
-# allowlist and are handled by sources/mlh.py.
+# Seeds cover the aggregator sites. devpost.com is NOT crawled here: its
+# /hackathons page is a JS shell whose event list loads via XHR, so link
+# extraction finds nothing. Devpost is covered properly by the JSON API in
+# sources/devpost.py instead. mlh.io likewise stays out — its event cards
+# link to external sites outside this allowlist (handled by sources/mlh.py).
 ALLOWED_DOMAINS = [
     "opportunitiescorners.com",
     "www.opportunitiescircle.com",
@@ -55,7 +55,6 @@ ALLOWED_DOMAINS = [
     "www.opportunitiesforafricans.com",
     "www.afterschoolafrica.com",
     "www.scholars4dev.com",
-    "devpost.com",
 ]
 
 STARTING_URLS = [
@@ -68,7 +67,6 @@ STARTING_URLS = [
     "https://www.opportunitiesforafricans.com",
     "https://www.afterschoolafrica.com",
     "https://www.scholars4dev.com",
-    "https://devpost.com/hackathons",
 ]
 
 class BrowsingConfig:
@@ -484,9 +482,17 @@ async def _crawl_loop(
                 field_tags=[]
             )
 
-            if extracted and extracted.get("title"):
-                opportunities.append(extracted)
-                config.record_fetch(url, "extract", f"Opportunity extracted: {extracted.get('title', 'Unknown')}")
+            # Some models return a JSON array of opportunities instead of a
+            # single object — normalize to a list of dicts.
+            items = extracted if isinstance(extracted, list) else [extracted]
+            found = [
+                item for item in items
+                if isinstance(item, dict) and item.get("title")
+            ]
+            if found:
+                opportunities.extend(found)
+                titles = ", ".join(item["title"] for item in found[:3])
+                config.record_fetch(url, "extract", f"Opportunity extracted: {titles}")
             else:
                 config.record_fetch(url, "extract", "Not an opportunity page")
 

@@ -17,9 +17,9 @@ function sanitizeSearch(value: string): string {
 }
 
 /**
- * GET /api/opportunities?q=&type=&remote=&window=&sort=&offset=
- * Browse/filter the opportunities table. Readable by any authenticated user
- * under RLS; writes stay server-side (scraper / chat tools).
+ * GET /api/opportunities?q=&type=&remote=&sort=&offset=
+ * Browse/filter the live opportunities table. Only open/upcoming listings
+ * are returned — expired ones are removed by the scraper cleanup.
  */
 export async function GET(req: Request) {
   try {
@@ -30,7 +30,6 @@ export async function GET(req: Request) {
     const typeParam = params.get("type");
     const type = isOpportunityType(typeParam) ? typeParam : null;
     const remote = params.get("remote") === "true";
-    const windowParam = params.get("window") ?? "upcoming";
     const sort = params.get("sort") === "newest" ? "newest" : "deadline";
     const offset = Math.max(0, Number(params.get("offset")) || 0);
     const limit = Math.min(
@@ -38,10 +37,12 @@ export async function GET(req: Request) {
       Math.max(1, Number(params.get("limit")) || DEFAULT_LIMIT),
     );
 
+    const nowIso = new Date().toISOString();
     let query = supabase
       .from("opportunities")
       .select("*", { count: "exact" })
-      .eq("is_active", true);
+      .eq("is_active", true)
+      .or(`deadline.is.null,deadline.gte.${nowIso}`);
 
     if (q) {
       const pattern = `%${q}%`;
@@ -51,13 +52,6 @@ export async function GET(req: Request) {
     }
     if (type) query = query.eq("type", type);
     if (remote) query = query.eq("is_remote", true);
-
-    const nowIso = new Date().toISOString();
-    if (windowParam === "upcoming") {
-      query = query.or(`deadline.is.null,deadline.gte.${nowIso}`);
-    } else if (windowParam === "past") {
-      query = query.lt("deadline", nowIso);
-    }
 
     query =
       sort === "newest"

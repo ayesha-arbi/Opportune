@@ -5,8 +5,12 @@ import { createServerUserClient } from "@/lib/supabase/server";
 import { AppShell } from "@/components/common/AppShell";
 import { DateStamp } from "@/components/common/DateStamp";
 import { TrackControls } from "@/components/opportunities/TrackControls";
+import { OpportunityResearchPanel } from "@/components/opportunities/OpportunityResearchPanel";
+import { parseReport, deadlineCheck } from "@/lib/ai/agents/research";
+import { parseApplicationPlan } from "@/lib/ai/agents/application";
 import { educationLabel } from "@/lib/constants";
 import { isUuid } from "@/lib/utils";
+import type { ResearchReport } from "@/lib/ai/agents/types";
 import type { Opportunity, TrackerStatus } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -67,6 +71,43 @@ export default async function OpportunityDetailPage({
     .maybeSingle();
 
   const opp = opportunity as Opportunity;
+
+  const cacheCutoff = new Date(
+    Date.now() - 14 * 24 * 60 * 60 * 1000,
+  ).toISOString();
+  const [researchResult, planResult] = await Promise.all([
+    supabase
+      .from("opportunity_research")
+      .select("report, source_url, created_at")
+      .eq("opportunity_id", id)
+      .gte("created_at", cacheCutoff)
+      .order("created_at", { ascending: false })
+      .limit(1),
+    supabase
+      .from("opportunity_application_plans")
+      .select("plan")
+      .eq("user_id", user.id)
+      .eq("opportunity_id", id)
+      .maybeSingle(),
+  ]);
+
+  let initialReport: ResearchReport | null = null;
+  const researchRow = researchResult.data?.[0];
+  if (researchRow?.report) {
+    const raw = researchRow.report as unknown as Partial<ResearchReport>;
+    initialReport = parseReport(
+      researchRow.report,
+      raw.fetched_url ?? researchRow.source_url,
+      Array.isArray(raw.fetched_urls) ? raw.fetched_urls : [],
+    );
+  }
+  const initialPlan = planResult.data?.plan
+    ? parseApplicationPlan(planResult.data.plan)
+    : null;
+  const initialDeadlineCheck = initialReport
+    ? deadlineCheck(opp.deadline, initialReport.verified_deadline)
+    : null;
+
   const applyUrl = opp.application_url ?? opp.source_url;
   const eligibility = opp.eligibility ?? {};
   const eduLevels = (eligibility.edu_level ?? [])
@@ -188,6 +229,13 @@ export default async function OpportunityDetailPage({
             </p>
           </section>
         ) : null}
+
+        <OpportunityResearchPanel
+          opportunityId={opp.id}
+          initialReport={initialReport}
+          initialPlan={initialPlan}
+          initialDeadlineCheck={initialDeadlineCheck}
+        />
 
         <p className="mt-4 text-xs text-text-muted">
           Listed by {opp.source_name ?? "an aggregator"} ·{" "}

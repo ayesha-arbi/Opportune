@@ -12,7 +12,7 @@ from scraper.sources.wordpress import scrape_wordpress_source
 from scraper.sources.youthop import scrape_youthop
 from scraper.sources.for9a import scrape_for9a
 from scraper.config import SOURCES
-from scraper.db import upsert_opportunity, deactivate_expired_opportunities
+from scraper.db import upsert_opportunity, delete_expired_opportunities
 from scraper.agentic_crawler import main as run_agentic_crawler
 
 # Import multi-agent pipeline
@@ -140,9 +140,9 @@ def run_legacy_pipeline(run_agentic):
             })
             any_failures = True
 
-    # Run stale cleanup
-    logger.info("--- Cleaning up expired opportunities ---")
-    deactivated_count = deactivate_expired_opportunities()
+    # Remove opportunities whose deadline has passed
+    logger.info("--- Deleting expired opportunities ---")
+    deleted_count = delete_expired_opportunities()
 
     # Print Summary Table
     print("\n" + "=" * 60)
@@ -153,7 +153,7 @@ def run_legacy_pipeline(run_agentic):
     for row in summary:
         print(f"{row['source']:<25} | {row['extracted']:<10} | {row['upserted']:<10} | {row['status']}")
     print("-" * 60)
-    print(f"Expired opportunities deactivated: {deactivated_count}")
+    print(f"Expired opportunities deleted: {deleted_count}")
     print("=" * 60 + "\n")
 
     if any_failures:
