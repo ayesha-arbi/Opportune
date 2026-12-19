@@ -21,16 +21,26 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
+      - name: Cache Crawl4AI browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: crawl4ai-browsers-${{ runner.os }}-${{ hashFiles('scraper/requirements.txt') }}
+          restore-keys: |
+            crawl4ai-browsers-${{ runner.os }}-
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r scraper/requirements.txt
           playwright install chromium --with-deps || true
+          crawl4ai-setup || true
 
       - name: Run Scraper Pipeline
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RUN_AGENTIC_CRAWLER: 'true'
         run: |
           python -m scraper.main

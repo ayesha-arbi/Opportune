@@ -12,7 +12,7 @@ GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 MODEL_CANDIDATES = [
     "openai/gpt-oss-20b",
     "openai/gpt-oss-120b",
-    "llama-3.3-70b-versatile",
+    "qwen/qwen3.8-27b",
 ]
 
 EXTRACTION_SYSTEM_PROMPT = """You are an expert data extraction AI for Opportune.

@@ -102,7 +102,13 @@ def run_legacy_pipeline(run_agentic):
             opportunities = run_agentic_crawler()
             # Convert dict returns to OpportunityExtracted objects
             from scraper.schema import OpportunityExtracted
-            return [OpportunityExtracted(**opp) for opp in opportunities]
+            items = []
+            for opp in opportunities:
+                try:
+                    items.append(OpportunityExtracted(**opp))
+                except Exception as e:
+                    logger.warning(f"Skipping invalid agentic opportunity ({opp.get('source_url')}): {e}")
+            return items
         
         sources.append({"name": "Agentic Crawler", "fn": run_agentic_wrapper})
 
