@@ -40,16 +40,21 @@ logging.basicConfig(
 logger = logging.getLogger("scraper.agentic_crawler")
 
 # Configuration
-# devpost.com is included: its listing page blocks plain requests (403) and
-# its hackathon tiles link to <slug>.devpost.com microsites, which Crawl4AI
-# renders correctly. mlh.io is NOT included: its event cards link to external
-# hackathon sites outside this allowlist and are handled by sources/mlh.py.
+# Seeds cover the aggregator sites; devpost.com is included because its listing
+# blocks plain requests (403) and its hackathon tiles link to
+# <slug>.devpost.com microsites, which Crawl4AI renders correctly. mlh.io is
+# NOT included: its event cards link to external hackathon sites outside this
+# allowlist and are handled by sources/mlh.py.
 ALLOWED_DOMAINS = [
     "opportunitiescorners.com",
     "www.opportunitiescircle.com",
     "scholarships-positions.com",
     "youthopportunities.org",
     "fullyfundedscholarships.com",
+    "opportunitydesk.org",
+    "www.opportunitiesforafricans.com",
+    "www.afterschoolafrica.com",
+    "www.scholars4dev.com",
     "devpost.com",
 ]
 
@@ -59,65 +64,12 @@ STARTING_URLS = [
     "https://www.scholarships-positions.com",
     "https://www.youthopportunities.org",
     "https://www.fullyfundedscholarships.com",
+    "https://opportunitydesk.org",
+    "https://www.opportunitiesforafricans.com",
+    "https://www.afterschoolafrica.com",
+    "https://www.scholars4dev.com",
     "https://devpost.com/hackathons",
 ]
-
-# Tags to focus on (from Part 1 of tag-scoping prompt)
-TOP_TAGS = [
-    "artificial intelligence",
-    "machine learning",
-    "data science",
-    "web3",
-    "blockchain",
-    "climate tech",
-    "sustainability",
-    "healthcare",
-    "fintech",
-    "education",
-]
-
-# The extraction prompt suggests shorthand tags like ['ai', 'web3'], so match
-# the focus areas through word-boundary aliases instead of literal substrings.
-TOP_TAG_ALIASES = {
-    "artificial intelligence": [
-        "artificial intelligence", "ai", "ml", "machine learning", "deep learning",
-        "llm", "nlp", "computer vision", "generative ai",
-    ],
-    "machine learning": [
-        "machine learning", "ml", "ai", "deep learning", "data science",
-    ],
-    "data science": [
-        "data science", "data analytics", "machine learning", "statistics",
-    ],
-    "web3": ["web3", "crypto", "cryptocurrency", "blockchain", "defi", "smart contracts"],
-    "blockchain": ["blockchain", "web3", "crypto", "smart contracts"],
-    "climate tech": [
-        "climate tech", "climate", "cleantech", "clean tech", "renewable energy",
-        "clean energy", "decarbonization",
-    ],
-    "sustainability": ["sustainability", "sustainable", "environment", "conservation"],
-    "healthcare": [
-        "healthcare", "health", "medicine", "medical", "biomedical",
-        "life sciences", "biology", "public health",
-    ],
-    "fintech": ["fintech", "financial technology", "finance", "banking", "payments"],
-    "education": ["education", "educational", "edtech", "teaching", "literacy"],
-}
-
-def matches_focus_tags(extracted: Dict[str, Any]) -> bool:
-    content = " ".join(
-        [
-            str(extracted.get("title", "")),
-            str(extracted.get("description", "")),
-            " ".join(str(tag) for tag in (extracted.get("field_tags") or [])),
-        ]
-    )
-    for tag in TOP_TAGS:
-        aliases = TOP_TAG_ALIASES.get(tag, [tag])
-        for alias in aliases:
-            if re.search(rf"\b{re.escape(alias)}\b", content, re.IGNORECASE):
-                return True
-    return False
 
 class BrowsingConfig:
     def __init__(self, max_fetches: int):
@@ -456,7 +408,6 @@ async def agentic_crawl(config: BrowsingConfig) -> List[Dict[str, Any]]:
     urls_to_visit = [_normalize_url(u) for u in STARTING_URLS]
 
     logger.info(f"Starting agentic crawl with {config.max_fetches} fetch budget")
-    logger.info(f"Focus tags: {TOP_TAGS}")
     if CRAWL4AI_AVAILABLE:
         logger.info("Crawl4AI available — using browser rendering + Markdown")
     else:
@@ -533,13 +484,9 @@ async def _crawl_loop(
                 field_tags=[]
             )
 
-            if extracted:
-                # Check if it matches our focus tags
-                if matches_focus_tags(extracted):
-                    opportunities.append(extracted)
-                    config.record_fetch(url, "extract", f"Opportunity extracted: {extracted.get('title', 'Unknown')}")
-                else:
-                    config.record_fetch(url, "extract", "Skipped - doesn't match focus tags")
+            if extracted and extracted.get("title"):
+                opportunities.append(extracted)
+                config.record_fetch(url, "extract", f"Opportunity extracted: {extracted.get('title', 'Unknown')}")
             else:
                 config.record_fetch(url, "extract", "Not an opportunity page")
 

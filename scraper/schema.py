@@ -43,25 +43,31 @@ class OpportunityExtracted(BaseModel):
             # If not strict ISO, return None to prevent corrupting DB with bad date strings
             return None
 
+    @field_validator("field_tags", mode="before")
+    @classmethod
+    def coerce_field_tags(cls, v: Any) -> List[str]:
+        if v is None:
+            return []
+        if isinstance(v, str):
+            return [v]
+        if isinstance(v, list):
+            return [str(tag) for tag in v if tag is not None]
+        return []
+
     @model_validator(mode="after")
     def validate_deadline_not_expired(self) -> "OpportunityExtracted":
         """Reject opportunities with deadlines in the past."""
-        if self.deadline:
-            try:
-                # Parse the deadline
-                if self.deadline.endswith("Z"):
-                    deadline_dt = datetime.datetime.fromisoformat(self.deadline[:-1])
-                else:
-                    deadline_dt = datetime.datetime.fromisoformat(self.deadline)
-                
-                # Check if deadline is in the past (with some buffer for timezone issues)
-                now = datetime.datetime.now(datetime.timezone.utc)
-                buffer = datetime.timedelta(days=1)  # 1 day buffer
-                
-                if deadline_dt < (now - buffer):
-                    # Deadline is too far in the past, reject this opportunity
-                    raise ValueError("Deadline is in the past")
-            except (ValueError, TypeError):
-                # If we can't parse the date, we'll let it through as null
-                pass
+        if not self.deadline:
+            return self
+        raw = self.deadline[:-1] if self.deadline.endswith("Z") else self.deadline
+        try:
+            deadline_dt = datetime.datetime.fromisoformat(raw)
+        except (ValueError, TypeError):
+            return self
+        if deadline_dt.tzinfo is None:
+            deadline_dt = deadline_dt.replace(tzinfo=datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        buffer = datetime.timedelta(days=1)  # 1 day buffer for timezone issues
+        if deadline_dt < (now - buffer):
+            raise ValueError("Deadline is in the past")
         return self

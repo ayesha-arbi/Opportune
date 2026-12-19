@@ -115,6 +115,64 @@ FULLYFUNDEDSCHOLARSHIPS = SourceConfig(
     default_remote=False,
 )
 
+OPPORTUNITY_DESK = SourceConfig(
+    name="opportunity_desk",
+    display_name="Opportunity Desk",
+    base_url="https://opportunitydesk.org",
+    discovery_method="wp_rest_api",
+    discovery_endpoint="/wp-json/wp/v2/posts",
+    excluded_categories=[
+        "Our Blog",
+        "Hot Jobs",
+    ],
+    limit=10,
+    check_title_for_deadline=True,
+    default_remote=False,
+)
+
+OPPORTUNITIES_FOR_AFRICANS = SourceConfig(
+    name="opportunities_for_africans",
+    display_name="Opportunities for Africans",
+    base_url="https://www.opportunitiesforafricans.com",
+    discovery_method="wp_rest_api",
+    discovery_endpoint="/wp-json/wp/v2/posts",
+    excluded_categories=[
+        "Jobs",
+    ],
+    limit=10,
+    check_title_for_deadline=True,
+    default_remote=False,
+)
+
+AFTERSCHOOL_AFRICA = SourceConfig(
+    name="afterschool_africa",
+    display_name="AfterSchool Africa",
+    base_url="https://www.afterschoolafrica.com",
+    discovery_method="wp_rest_api",
+    discovery_endpoint="/wp-json/wp/v2/posts",
+    excluded_categories=[
+        "Jobs and Profession",
+        "Study Abroad",
+    ],
+    limit=10,
+    check_title_for_deadline=True,
+    default_remote=False,
+)
+
+SCHOLARS4DEV = SourceConfig(
+    name="scholars4dev",
+    display_name="Scholars4Dev",
+    base_url="https://www.scholars4dev.com",
+    discovery_method="wp_rest_api",
+    discovery_endpoint="/wp-json/wp/v2/posts",
+    excluded_categories=[
+        "Closed",
+    ],
+    limit=10,
+    check_title_for_deadline=True,
+    default_remote=False,
+)
+
 # All available source configs
 SOURCES: dict[str, SourceConfig] = {
     "opportunities_corners": OPPORTUNITIES_CORNERS,
@@ -122,6 +180,10 @@ SOURCES: dict[str, SourceConfig] = {
     "scholarships_positions": SCHOLARSHIPS_POSITIONS,
     "youth_opportunities": YOUTHOPPORTUNITIES,
     "fully_funded_scholarships": FULLYFUNDEDSCHOLARSHIPS,
+    "opportunity_desk": OPPORTUNITY_DESK,
+    "opportunities_for_africans": OPPORTUNITIES_FOR_AFRICANS,
+    "afterschool_africa": AFTERSCHOOL_AFRICA,
+    "scholars4dev": SCHOLARS4DEV,
 }
 
 def get_source_config(name: str) -> SourceConfig:

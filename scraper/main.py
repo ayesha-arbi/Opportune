@@ -5,6 +5,9 @@ import asyncio
 from typing import Dict, Any, List
 from scraper.sources.devpost import scrape_devpost
 from scraper.sources.mlh import scrape_mlh
+from scraper.sources.unstop import scrape_unstop
+from scraper.sources.grantsgov import scrape_grants_gov
+from scraper.sources.social import scrape_bluesky, scrape_x
 from scraper.sources.wordpress import scrape_wordpress_source
 from scraper.config import SOURCES
 from scraper.db import upsert_opportunity, deactivate_expired_opportunities
@@ -64,37 +67,23 @@ async def run_agent_pipeline():
 
 def run_legacy_pipeline(run_agentic):
     """Run the legacy scraping pipeline."""
-    # WordPress-based aggregators (config-driven)
-    corners_config = SOURCES["opportunities_corners"]
-    circle_config = SOURCES["opportunities_circle"]
-    scholarships_config = SOURCES["scholarships_positions"]
-    youth_config = SOURCES["youth_opportunities"]
-    fully_funded_config = SOURCES["fully_funded_scholarships"]
-
-    def scrape_corners(limit=None):
-        return scrape_wordpress_source(corners_config, limit=limit)
-
-    def scrape_circle(limit=None):
-        return scrape_wordpress_source(circle_config, limit=limit)
-
-    def scrape_scholarships(limit=None):
-        return scrape_wordpress_source(scholarships_config, limit=limit)
-
-    def scrape_youth(limit=None):
-        return scrape_wordpress_source(youth_config, limit=limit)
-
-    def scrape_fully_funded(limit=None):
-        return scrape_wordpress_source(fully_funded_config, limit=limit)
-
     sources = [
         {"name": "Devpost", "fn": scrape_devpost},
         {"name": "Major League Hacking", "fn": scrape_mlh},
-        {"name": corners_config.display_name, "fn": scrape_corners},
-        {"name": circle_config.display_name, "fn": scrape_circle},
-        {"name": scholarships_config.display_name, "fn": scrape_scholarships},
-        {"name": youth_config.display_name, "fn": scrape_youth},
-        {"name": fully_funded_config.display_name, "fn": scrape_fully_funded},
+        {"name": "Unstop", "fn": scrape_unstop},
+        {"name": "Grants.gov", "fn": scrape_grants_gov},
+        {"name": "Bluesky", "fn": scrape_bluesky},
+        {"name": "X", "fn": scrape_x},
     ]
+
+    # WordPress-based aggregators (config-driven)
+    for source_config in SOURCES.values():
+        def _make_wp_scraper(config):
+            return lambda limit=None: scrape_wordpress_source(config, limit=limit)
+        sources.append({
+            "name": source_config.display_name,
+            "fn": _make_wp_scraper(source_config),
+        })
 
     # Add agentic crawler if enabled
     if run_agentic:

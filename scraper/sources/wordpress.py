@@ -4,12 +4,40 @@ Handles both WP REST API and RSS feed discovery methods.
 """
 import logging
 import requests
+from bs4 import BeautifulSoup
 from typing import List, Dict, Any, Optional
 from scraper.config import SourceConfig
 from scraper.schema import OpportunityExtracted
 from scraper.llm import extract_opportunity_json
 
 logger = logging.getLogger("scraper.sources.wordpress")
+
+_category_cache: Dict[str, Dict[int, str]] = {}
+
+
+def _get_category_map(base_url: str, headers: Dict[str, str]) -> Dict[int, str]:
+    """Resolve WP category IDs to names; the posts endpoint only returns IDs."""
+    if base_url in _category_cache:
+        return _category_cache[base_url]
+    mapping: Dict[int, str] = {}
+    try:
+        response = requests.get(
+            f"{base_url}/wp-json/wp/v2/categories",
+            headers=headers,
+            params={"per_page": 100, "_fields": "id,name"},
+            timeout=20,
+        )
+        if response.status_code == 200:
+            mapping = {
+                cat["id"]: cat["name"]
+                for cat in response.json()
+                if isinstance(cat, dict) and "id" in cat and "name" in cat
+            }
+    except Exception as e:
+        logger.warning(f"Could not load category map for {base_url}: {e}")
+    _category_cache[base_url] = mapping
+    return mapping
+
 
 def scrape_wordpress_source(config: SourceConfig, limit: Optional[int] = None) -> List[OpportunityExtracted]:
     """
@@ -59,8 +87,17 @@ def _scrape_wp_rest_api(config: SourceConfig, headers: Dict[str, str], limit: in
     
     posts = response.json()
     results: List[OpportunityExtracted] = []
-    
+    category_map = _get_category_map(config.base_url, headers)
+
     for post in posts:
+        # Resolve category IDs to names so name-based filters/tags work
+        raw_categories = post.get("categories", [])
+        post["categories"] = [
+            category_map.get(cat, str(cat)) if isinstance(cat, int)
+            else (cat.get("name", "") if isinstance(cat, dict) else str(cat))
+            for cat in raw_categories
+        ]
+
         # Category filtering
         if not _should_include_post(post, config):
             continue
@@ -68,10 +105,11 @@ def _scrape_wp_rest_api(config: SourceConfig, headers: Dict[str, str], limit: in
         # Extract content
         title = post.get("title", {}).get("rendered", "")
         content = post.get("content", {}).get("rendered", "")
+        content_text = BeautifulSoup(content, "html.parser").get_text(" ", strip=True)
         link = post.get("link", "")
         
         # Combine title and content for extraction (title often has deadline info)
-        full_text = f"{title}\n\n{content}"
+        full_text = f"{title}\n\n{content_text}"
         
         # Get categories for field_tags
         categories = post.get("categories", [])
