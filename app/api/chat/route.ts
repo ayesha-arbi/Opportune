@@ -15,12 +15,18 @@ import {
   createBrowsingConfig,
   getRemainingBudget,
 } from "@/lib/ai/browsing-tools";
+import { runResearchAgent } from "@/lib/ai/agents/research";
+import type { ResearchReport } from "@/lib/ai/agents/types";
+import {
+  filterByEducationAndKeywords,
+  parseSearchArgs,
+  type SearchArgs,
+} from "@/lib/search";
 import {
   embedText,
   embeddingsConfigured,
 } from "@/lib/ai/embeddings";
 import {
-  isOpportunityType,
   isTrackerStatus,
   isUuid,
   recordAppliedAt,
@@ -29,7 +35,6 @@ import type {
   Database,
   Json,
   Opportunity,
-  OpportunityType,
   Profile,
 } from "@/types/database";
 
@@ -38,6 +43,9 @@ type TrackerInsert =
   Database["public"]["Tables"]["user_opportunities"]["Insert"];
 
 export const dynamic = "force-dynamic";
+// Research agent fetches pages + makes multiple LLM calls; Vercel hobby
+// allows up to 60s. Keep inside that envelope (fetch budgets are tuned for it).
+export const maxDuration = 60;
 
 const MAX_HISTORY_MESSAGES = 20;
 const MAX_TOOL_ROUNDS = 3;
@@ -172,19 +180,38 @@ const WEB_BROWSE_TOOL: ToolSchema = {
   },
 };
 
-const TOOLS = [SEARCH_OPPORTUNITIES_TOOL, UPDATE_TRACKER_STATUS_TOOL, WEB_BROWSE_TOOL];
+const RESEARCH_OPPORTUNITY_TOOL: ToolSchema = {
+  type: "function",
+  function: {
+    name: "research_opportunity",
+    description:
+      "Deep-research ONE opportunity from a previous search_opportunities result: fetches its official page and returns factual requirements, selection criteria, the deadline as stated on the page, and notable facts — each with sources. Use when the user asks for details, eligibility specifics, or 'should I apply' guidance about a specific opportunity. Fails honestly when the page can't be fetched.",
+    parameters: {
+      type: "object",
+      properties: {
+        opportunity_id: {
+          type: "string",
+          description:
+            "UUID of the opportunity, taken from search results in this conversation.",
+        },
+        focus: {
+          type: "string",
+          description:
+            "Optional user concern to research for, e.g. 'travel funding' or 'am I eligible as an international student'.",
+        },
+      },
+      required: ["opportunity_id"],
+      additionalProperties: false,
+    },
+  },
+};
 
-interface SearchArgs {
-  type?: OpportunityType;
-  field_tags?: string[];
-  deadline_before?: string;
-  deadline_after?: string;
-  education_level?: string;
-  remote_only?: boolean;
-  keywords?: string[];
-  semantic_query?: string;
-  limit?: number;
-}
+const TOOLS = [
+  SEARCH_OPPORTUNITIES_TOOL,
+  UPDATE_TRACKER_STATUS_TOOL,
+  WEB_BROWSE_TOOL,
+  RESEARCH_OPPORTUNITY_TOOL,
+];
 
 interface TrackerArgs {
   opportunity_id: string;
@@ -192,37 +219,42 @@ interface TrackerArgs {
   notes?: string;
 }
 
-function parseSearchArgs(raw: unknown): SearchArgs {
-  const args = (typeof raw === "object" && raw !== null ? raw : {}) as Record<
-    string,
-    unknown
-  >;
-  const strings = (value: unknown, max: number): string[] | undefined =>
-    Array.isArray(value)
-      ? value
-          .filter((v): v is string => typeof v === "string" && v.length > 0)
-          .slice(0, max)
-      : undefined;
-
-  return {
-    type: isOpportunityType(args.type) ? args.type : undefined,
-    field_tags: strings(args.field_tags, 10),
-    deadline_before:
-      typeof args.deadline_before === "string"
-        ? args.deadline_before
-        : undefined,
-    deadline_after:
-      typeof args.deadline_after === "string" ? args.deadline_after : undefined,
-    education_level:
-      typeof args.education_level === "string" ? args.education_level : undefined,
-    remote_only: args.remote_only === true,
-    keywords: strings(args.keywords, 8),
-    semantic_query:
-      typeof args.semantic_query === "string" && args.semantic_query.trim()
-        ? args.semantic_query.trim().slice(0, 500)
-        : undefined,
-    limit: typeof args.limit === "number" ? args.limit : undefined,
+/** Research report payload returned to the client for the chat card UI. */
+interface ResearchPayload {
+  opportunity_id: string;
+  title: string;
+  origin: "fetched" | "cached" | "unavailable";
+  reason?: string;
+  report: ResearchReport | null;
+  deadline_check?: {
+    status: "matches" | "differs" | "only_on_page" | "not_stated";
+    db_deadline: string | null;
+    verified_deadline: string | null;
   };
+}
+
+/** Compare the DB deadline with the deadline the agent verified on the page. */
+function deadlineCheck(
+  dbDeadline: string | null,
+  verifiedDeadline: string | null,
+): ResearchPayload["deadline_check"] {
+  const base = {
+    db_deadline: dbDeadline,
+    verified_deadline: verifiedDeadline,
+  };
+  if (!verifiedDeadline) return { ...base, status: "not_stated" };
+  if (!dbDeadline) return { ...base, status: "only_on_page" };
+  const db = new Date(dbDeadline).getTime();
+  const verified = new Date(verifiedDeadline).getTime();
+  if (Number.isNaN(db) || Number.isNaN(verified)) {
+    return { ...base, status: "differs" };
+  }
+  // Compare calendar days — scraper deadlines are often date-only while the
+  // page states a time-of-day, which shouldn't count as a conflict.
+  const sameDay =
+    new Date(db).toISOString().slice(0, 10) ===
+    new Date(verified).toISOString().slice(0, 10);
+  return { ...base, status: sameDay ? "matches" : "differs" };
 }
 
 /** Compact shape sent back to the model so tool results stay small. */
@@ -244,133 +276,6 @@ function toModelResult(opportunity: Opportunity) {
       : null,
     apply_url: opportunity.application_url ?? opportunity.source_url,
   };
-}
-
-// Synonym map for rich deep search expansion
-const SYNONYM_MAP: Record<string, string[]> = {
-  ai: [
-    "ai",
-    "artificial intelligence",
-    "machine learning",
-    "ml",
-    "deep learning",
-    "llm",
-    "neural",
-    "nlp",
-    "computer vision",
-    "generative ai",
-    "agents",
-  ],
-  "machine learning": [
-    "machine learning",
-    "ml",
-    "ai",
-    "artificial intelligence",
-    "deep learning",
-    "data science",
-  ],
-  hackathon: [
-    "hackathon",
-    "hack",
-    "buildathon",
-    "challenge",
-    "competition",
-    "hack week",
-  ],
-  web3: [
-    "web3",
-    "crypto",
-    "blockchain",
-    "ethereum",
-    "solana",
-    "smart contracts",
-    "defi",
-  ],
-  research: [
-    "research",
-    "fellowship",
-    "scholarship",
-    "phd",
-    "academic",
-    "lab",
-    "visiting student",
-  ],
-  fellowship: [
-    "fellowship",
-    "scholarship",
-    "grant",
-    "internship",
-    "mentorship",
-    "research",
-  ],
-  grant: ["grant", "funding", "scholarship", "fellowship", "award"],
-  competition: [
-    "competition",
-    "challenge",
-    "contest",
-    "hackathon",
-    "cup",
-    "prize",
-  ],
-};
-
-function expandSearchKeywords(tagsOrKeywords: string[]): string[] {
-  const expanded = new Set<string>();
-  for (const item of tagsOrKeywords) {
-    const lower = item.toLowerCase().trim();
-    if (!lower) continue;
-    expanded.add(lower);
-    for (const [key, synonyms] of Object.entries(SYNONYM_MAP)) {
-      if (lower.includes(key) || key.includes(lower)) {
-        synonyms.forEach((syn) => expanded.add(syn));
-      }
-    }
-  }
-  return Array.from(expanded);
-}
-
-/** Education-level and keyword post-filters, shared by both search paths. */
-function filterByEducationAndKeywords(
-  rows: Opportunity[],
-  args: SearchArgs,
-  looseKeywords: boolean = false,
-): Opportunity[] {
-  let result = rows;
-
-  const edu = args.education_level?.toLowerCase();
-  if (edu && edu !== "any") {
-    result = result.filter((row) => {
-      const levels = (row.eligibility?.edu_level ?? []).map((level) =>
-        level.toLowerCase(),
-      );
-      return (
-        levels.length === 0 ||
-        levels.some((level) => level.includes(edu) || edu.includes(level))
-      );
-    });
-  }
-
-  const rawKeywords = [
-    ...(args.keywords ?? []),
-    ...(args.field_tags ?? []),
-  ];
-
-  if (rawKeywords.length > 0) {
-    const expandedKeywords = expandSearchKeywords(rawKeywords);
-    result = result.filter((row) => {
-      const haystack =
-        `${row.title} ${row.description ?? ""} ${(row.field_tags ?? []).join(" ")} ${row.organizer ?? ""}`.toLowerCase();
-      if (looseKeywords) {
-        return expandedKeywords.some((keyword) => haystack.includes(keyword));
-      }
-      return (
-        expandedKeywords.some((keyword) => haystack.includes(keyword)) ||
-        rawKeywords.some((keyword) => haystack.includes(keyword.toLowerCase()))
-      );
-    });
-  }
-
-  return result;
 }
 
 async function executeSearchOpportunities(
@@ -728,6 +633,7 @@ export async function POST(req: Request) {
 
     const toolsUsed: { name: string; arguments: Json }[] = [];
     let lastSearchResults: Opportunity[] = [];
+    const researchResults: ResearchPayload[] = [];
     let assistantMessage: GroqMessage | null = null;
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
@@ -775,6 +681,65 @@ export async function POST(req: Request) {
               lastSearchResults = result.opportunities;
             }
             resultJson = JSON.stringify(result);
+          } else if (toolCall.function.name === "research_opportunity") {
+            const args = (typeof parsedArgs === "object" && parsedArgs !== null
+              ? parsedArgs
+              : {}) as { opportunity_id?: unknown; focus?: unknown };
+            const opportunityId =
+              typeof args.opportunity_id === "string" ? args.opportunity_id : "";
+            if (!isUuid(opportunityId)) {
+              resultJson = JSON.stringify({
+                error:
+                  "opportunity_id must be a UUID from search_opportunities results",
+              });
+            } else {
+              const { data: target } = await supabase
+                .from("opportunities")
+                .select("*")
+                .eq("id", opportunityId)
+                .maybeSingle();
+              if (!target) {
+                resultJson = JSON.stringify({
+                  error: "Opportunity not found — research_opportunity requires an id from search results",
+                });
+              } else {
+                const research = await runResearchAgent(supabase, user.id, {
+                  opportunity: target as Opportunity,
+                  focus:
+                    typeof args.focus === "string" && args.focus.trim()
+                      ? args.focus.trim().slice(0, 300)
+                      : undefined,
+                });
+                const check = research.report
+                  ? deadlineCheck(target.deadline, research.report.verified_deadline)
+                  : undefined;
+                researchResults.push({
+                  opportunity_id: target.id,
+                  title: target.title,
+                  origin: research.origin,
+                  reason: research.reason,
+                  report: research.report,
+                  deadline_check: check,
+                });
+                resultJson = JSON.stringify(
+                  research.report
+                    ? {
+                        origin: research.origin,
+                        fetched_url: research.report.fetched_url,
+                        summary: research.report.summary,
+                        requirements: research.report.requirements,
+                        selection_criteria: research.report.selection_criteria,
+                        verified_deadline: research.report.verified_deadline,
+                        db_deadline: check?.db_deadline ?? null,
+                        deadline_check: check?.status ?? null,
+                        past_winners: research.report.past_winners,
+                        notable_facts: research.report.notable_facts,
+                        sources: research.report.sources,
+                      }
+                    : { origin: "unavailable", reason: research.reason },
+                );
+              }
+            }
           } else {
             resultJson = JSON.stringify({
               error: `Unknown tool: ${toolCall.function.name}`,
@@ -836,6 +801,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       reply,
       opportunities: lastSearchResults,
+      research: researchResults.length ? researchResults : undefined,
       toolsUsed: toolsUsed.map((tool) => tool.name),
       conversationId,
     });

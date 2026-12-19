@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { ExternalLink } from "lucide-react";
 import { authHeader } from "@/lib/supabase/client";
 import { DateStamp } from "@/components/common/DateStamp";
 import { StatusStub } from "@/components/common/StatusStub";
@@ -59,15 +61,25 @@ export function OpportunityCard({
   return (
     <article className="rounded-2xl border border-app-border bg-surface p-4 transition-shadow duration-150 hover:shadow-small">
       <div className="flex items-start justify-between gap-3">
-        <a
-          href={link}
-          target="_blank"
-          rel="noopener noreferrer"
+        <Link
+          href={`/opportunities/${opportunity.id}`}
           className="font-serif text-xl leading-tight text-text-primary hover:underline"
         >
           {opportunity.title}
-        </a>
-        <DateStamp deadline={opportunity.deadline} />
+        </Link>
+        <div className="flex shrink-0 items-center gap-2">
+          <DateStamp deadline={opportunity.deadline} />
+          <a
+            href={link}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Open ${opportunity.title} listing`}
+            title="Open listing"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-text-muted transition-colors duration-150 hover:bg-surface-soft hover:text-text-primary"
+          >
+            <ExternalLink size={14} strokeWidth={1.5} />
+          </a>
+        </div>
       </div>
 
       <p className="mt-1 text-[13px] text-text-tertiary">

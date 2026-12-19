@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { LogOut, MessageSquare, Ticket, UserRound } from "lucide-react";
+import { Compass, LogOut, MessageSquare, Ticket, UserRound } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 const NAV_ITEMS = [
   { href: "/chat", label: "Chat", icon: MessageSquare },
+  { href: "/opportunities", label: "Opportunities", icon: Compass },
   { href: "/tracker", label: "Tracker", icon: Ticket },
   { href: "/profile", label: "Profile", icon: UserRound },
 ];

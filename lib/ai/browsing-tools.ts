@@ -108,7 +108,8 @@ export async function checkRobotsTxt(domain: string): Promise<boolean> {
  */
 export async function fetchPage(
   url: string,
-  config: BrowsingConfig
+  config: BrowsingConfig,
+  extraAllowedHosts: string[] = [],
 ): Promise<FetchPageResult> {
   // Check fetch budget
   if (config.currentFetches >= config.maxFetches) {
@@ -120,8 +121,16 @@ export async function fetchPage(
     };
   }
 
-  // Check domain allowlist
-  if (!isDomainAllowed(url)) {
+  // Check domain allowlist. extraAllowedHosts lets a caller permit the
+  // opportunity's own registered domain (e.g. hackharvard.io) on top of the
+  // platform allowlist — callers must derive it from trusted data, never
+  // from user free text.
+  const extraAllowed = extraAllowedHosts.some((host) => {
+    const domain = extractDomain(url);
+    if (!domain) return false;
+    return domain === host || domain.endsWith(`.${host}`);
+  });
+  if (!extraAllowed && !isDomainAllowed(url)) {
     return {
       html: '',
       text: '',

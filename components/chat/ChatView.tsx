@@ -7,11 +7,16 @@ import { authHeader } from "@/lib/supabase/client";
 import { ChatSidebar, type ConversationSummary } from "@/components/chat/ChatSidebar";
 import { Markdown } from "@/components/chat/Markdown";
 import { OpportunityCard } from "@/components/opportunities/OpportunityCard";
+import {
+  ResearchCard,
+  type ResearchMessage,
+} from "@/components/chat/ResearchCard";
 import type { Opportunity, TrackerStatus } from "@/types/database";
 
 type ThreadItem =
   | { kind: "text"; role: "user" | "assistant"; content: string; tools?: string[] }
-  | { kind: "opportunities"; items: Opportunity[] };
+  | { kind: "opportunities"; items: Opportunity[] }
+  | { kind: "research"; items: ResearchMessage[] };
 
 const ACTIVITY_LABELS = [
   "Searching opportunities…",
@@ -24,6 +29,7 @@ const TOOL_LABELS: Record<string, string> = {
   search_opportunities: "Searched the database",
   web_browse_opportunities: "Browsed the web",
   update_tracker_status: "Updated your tracker",
+  research_opportunity: "Researched the official page",
 };
 
 /** Copy button + tool-activity trail under an assistant reply. */
@@ -180,6 +186,7 @@ export function ChatView({
       const body = (await response.json().catch(() => null)) as {
         reply?: string;
         opportunities?: Opportunity[];
+        research?: ResearchMessage[];
         toolsUsed?: string[];
         conversationId?: string;
         error?: string;
@@ -201,6 +208,17 @@ export function ChatView({
         },
         ...(body.opportunities?.length
           ? [{ kind: "opportunities" as const, items: body.opportunities! }]
+          : []),
+        ...(body.research?.length
+          ? [
+              {
+                kind: "research" as const,
+                items: body.research!.map((item) => ({
+                  ...item,
+                  trackedStatus: statuses[item.opportunity_id],
+                })),
+              },
+            ]
           : []),
       ]);
 
@@ -288,7 +306,7 @@ export function ChatView({
                     </div>
                   </div>
                 )
-              ) : (
+              ) : item.kind === "opportunities" ? (
                 <div key={index} className="message-in mt-4 ml-10 space-y-3">
                   {item.items.map((opportunity) => (
                     <OpportunityCard
@@ -298,6 +316,19 @@ export function ChatView({
                       onSaved={(id, status) =>
                         setStatuses((current) => ({ ...current, [id]: status }))
                       }
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div key={index} className="message-in mt-4 ml-10 space-y-3">
+                  {item.items.map((research) => (
+                    <ResearchCard
+                      key={research.opportunity_id}
+                      research={{
+                        ...research,
+                        trackedStatus:
+                          research.trackedStatus ?? statuses[research.opportunity_id],
+                      }}
                     />
                   ))}
                 </div>
