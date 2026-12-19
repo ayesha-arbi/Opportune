@@ -124,7 +124,7 @@ def _scrape_wp_rest_api(config: SourceConfig, headers: Dict[str, str], limit: in
             field_tags=field_tags or []
         )
         
-        if not extracted:
+        if not extracted or not extracted.get("title"):
             continue
             
         # Override with structured data from API
@@ -186,7 +186,7 @@ def _scrape_rss_feed(config: SourceConfig, headers: Dict[str, str], limit: int) 
             field_tags=tags or []
         )
         
-        if not extracted:
+        if not extracted or not extracted.get("title"):
             continue
             
         extracted["source_url"] = link

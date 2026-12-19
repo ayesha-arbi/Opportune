@@ -173,6 +173,90 @@ SCHOLARS4DEV = SourceConfig(
     default_remote=False,
 )
 
+STUDYGREEN = SourceConfig(
+    name="studygreen",
+    display_name="Study Green",
+    base_url="https://studygreen.info",
+    discovery_method="wp_rest_api",
+    discovery_endpoint="/wp-json/wp/v2/posts",
+    excluded_categories=["Blog", "Tips", "Guides"],
+    limit=10,
+    check_title_for_deadline=True,
+    default_remote=False,
+)
+
+OPPORTUNITY_PORTAL = SourceConfig(
+    name="opportunity_portal",
+    display_name="Opportunity Portal",
+    base_url="https://opportunityportal.info",
+    discovery_method="wp_rest_api",
+    discovery_endpoint="/wp-json/wp/v2/posts",
+    excluded_categories=["List Of Scholarships", "Other", "Uncategorized"],
+    limit=10,
+    check_title_for_deadline=True,
+    default_remote=False,
+)
+
+YOUTH_OPPORTUNITIES_HUB = SourceConfig(
+    name="youth_opportunities_hub",
+    display_name="Youth Opportunities Hub",
+    base_url="https://youthopportunitieshub.com",
+    discovery_method="wp_rest_api",
+    discovery_endpoint="/wp-json/wp/v2/posts",
+    excluded_categories=["BLOG", "JOBS", "Uncategorized", "MORE"],
+    limit=10,
+    check_title_for_deadline=True,
+    default_remote=False,
+)
+
+SCHOLARS_AVENUE = SourceConfig(
+    name="scholars_avenue",
+    display_name="Scholars Avenue",
+    base_url="https://www.scholarsavenue.com",
+    discovery_method="wp_rest_api",
+    discovery_endpoint="/wp-json/wp/v2/posts",
+    excluded_categories=["Support Material", "Study Abroad Guide", "Blogs", "External Link", "Uncategorized"],
+    limit=10,
+    check_title_for_deadline=True,
+    default_remote=False,
+)
+
+SCHOLARSHIP_UNION = SourceConfig(
+    name="scholarship_union",
+    display_name="Scholarship Union",
+    base_url="https://scholarshipunion.com",
+    discovery_method="wp_rest_api",
+    discovery_endpoint="/wp-json/wp/v2/posts",
+    excluded_categories=["Uncategorized"],
+    limit=10,
+    check_title_for_deadline=True,
+    default_remote=False,
+)
+
+OPPORTUNITIES_INFO = SourceConfig(
+    name="opportunities_info",
+    display_name="Opportunities Info",
+    base_url="https://opportunitiesinfo.com",
+    discovery_method="wp_rest_api",
+    discovery_endpoint="/wp-json/wp/v2/posts",
+    excluded_categories=["Jobs", "Admissions", "Uncategorized"],
+    limit=10,
+    check_title_for_deadline=True,
+    default_remote=False,
+)
+
+BRIGHTSCHOLARSHIP = SourceConfig(
+    name="brightscholarship",
+    display_name="Bright Scholarship",
+    base_url="https://brightscholarship.com",
+    discovery_method="wp_rest_api",
+    discovery_endpoint="/wp-json/wp/v2/posts",
+    excluded_categories=["Uncategorized"],
+    limit=10,
+    check_title_for_deadline=True,
+    default_remote=False,
+)
+
 # All available source configs
 SOURCES: dict[str, SourceConfig] = {
     "opportunities_corners": OPPORTUNITIES_CORNERS,
@@ -184,6 +268,13 @@ SOURCES: dict[str, SourceConfig] = {
     "opportunities_for_africans": OPPORTUNITIES_FOR_AFRICANS,
     "afterschool_africa": AFTERSCHOOL_AFRICA,
     "scholars4dev": SCHOLARS4DEV,
+    "studygreen": STUDYGREEN,
+    "opportunity_portal": OPPORTUNITY_PORTAL,
+    "youth_opportunities_hub": YOUTH_OPPORTUNITIES_HUB,
+    "scholars_avenue": SCHOLARS_AVENUE,
+    "scholarship_union": SCHOLARSHIP_UNION,
+    "opportunities_info": OPPORTUNITIES_INFO,
+    "brightscholarship": BRIGHTSCHOLARSHIP,
 }
 
 def get_source_config(name: str) -> SourceConfig:
