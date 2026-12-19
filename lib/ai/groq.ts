@@ -41,8 +41,7 @@ export interface GroqChatOptions {
 export const DEFAULT_MODEL_CANDIDATES = [
   "openai/gpt-oss-20b",
   "openai/gpt-oss-120b",
-  "gemma2-9b-it",
-  "llama-3.1-8b-instant",
+  "llama-3.3-70b-versatile",
 ];
 
 /**

@@ -395,7 +395,33 @@ async function executeSearchOpportunities(
     }
   }
 
-  return finalResults.slice(0, limit);
+  if (finalResults.length > 0) {
+    return finalResults.slice(0, limit);
+  }
+
+  // Pass 4 (stale-DB fallback): every filter above still requires a future
+  // deadline or a keyword hit. When the database has nothing upcoming that
+  // matches, return the closest real rows anyway — upcoming first, then the
+  // most recently updated — so the assistant can show actual listings and
+  // caveat their dates instead of inventing recommendations.
+  const { data: fallback } = await supabase
+    .from("opportunities")
+    .select("*")
+    .eq("is_active", true)
+    .order("deadline", { ascending: true, nullsFirst: false })
+    .limit(limit);
+  const upcoming = ((fallback ?? []) as Opportunity[]).filter(
+    (row) => !row.deadline || new Date(row.deadline).getTime() >= Date.now(),
+  );
+  if (upcoming.length > 0) return upcoming.slice(0, limit);
+
+  const { data: recent } = await supabase
+    .from("opportunities")
+    .select("*")
+    .eq("is_active", true)
+    .order("updated_at", { ascending: false })
+    .limit(Math.min(limit, 5));
+  return (recent ?? []) as Opportunity[];
 }
 
 async function executeUpdateTrackerStatus(
@@ -504,6 +530,8 @@ function buildSystemPrompt(profile: Profile | null): string {
     "- ALWAYS call the `search_opportunities` tool to find matches from the live database. Use relevant keywords, topic tags, and semantic queries.",
     "- Deep & Proactive Search: When users ask for opportunities in a specific window (e.g. 'this month'), search for immediate opportunities AND upcoming deadlines so the user always receives actionable, high-value recommendations.",
     "- If your initial search returns few or no results, do NOT give up or send an empty response. Perform a broader search (or use `web_browse_opportunities` if available) within the same turn to ensure you find compelling options for the user.",
+    "- Honesty rules: only recommend opportunities returned by your tools — never invent titles, dates, or links, and never pad answers with generic 'where to look' lists (e.g. 'check MLH/Devpost'). If the database has nothing that fits, say so plainly, show the closest real results the tools returned (noting their deadlines may not match the request), and suggest one specific broadened search you can run (e.g. dropping the remote-only or date filter).",
+    "- When you present opportunities, use the exact deadlines from the tool results — do not round, guess, or restate them differently.",
     "- NEVER recommend standard full-time jobs or corporate internships — focus on hackathons, research programs, student fellowships, competitions, and grants.",
     "- For each opportunity you present, clearly explain WHY it fits the user's background, education, skills, or stated goals.",
     "- Highlight key details: exact deadline, format (remote vs in-person), prize/grant amount, organizer, and direct application link.",
@@ -770,9 +798,27 @@ export async function POST(req: Request) {
       throw new Error("The model returned no response");
     }
 
-    // If we ran out of tool rounds, force a final text-only answer.
+    // If we ran out of tool rounds, force a final text-only answer. The
+    // model can still emit a tool call even with no tools offered (Groq
+    // rejects that with a 400), so nudge it explicitly and retry once.
     if (assistantMessage.tool_calls?.length) {
-      assistantMessage = await groqChatCompletion({ messages });
+      messages.push({
+        role: "user",
+        content:
+          "You have gathered enough information. Answer the user's question now in plain text — do not call any tools.",
+      });
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          assistantMessage = await groqChatCompletion({ messages });
+          break;
+        } catch (finalError) {
+          if (attempt === 1) throw finalError;
+          messages.push({
+            role: "user",
+            content: "Reminder: reply in plain text only, with no tool calls.",
+          });
+        }
+      }
     }
 
     const reply = assistantMessage.content ?? "";
