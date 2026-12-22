@@ -29,6 +29,10 @@ logging.basicConfig(
 )
 logger = logging.getLogger("scraper.main")
 
+def _annotate_error(message: str) -> None:
+    """Surface failures as GitHub Actions annotations when running in CI."""
+    print(f"::error::{message.replace(chr(10), ' ')}", flush=True)
+
 def main():
     logger.info("=== Starting Opportune Scraper Pipeline ===")
 
@@ -38,6 +42,7 @@ def main():
         verify_database_access()
     except Exception as e:
         logger.error(f"Database preflight failed: {e}")
+        _annotate_error(f"Database preflight failed: {e}")
         sys.exit(1)
 
     # Check which pipeline to use
@@ -152,6 +157,7 @@ def run_legacy_pipeline(run_agentic):
 
         except Exception as e:
             logger.error(f"Source {name} failed with error: {e}", exc_info=True)
+            _annotate_error(f"Source {name} failed: {e}")
             summary.append({
                 "source": name,
                 "extracted": 0,
@@ -162,6 +168,7 @@ def run_legacy_pipeline(run_agentic):
 
     if total_upsert_failures > 0:
         logger.error(f"{total_upsert_failures} opportunity upsert(s) failed.")
+        _annotate_error(f"{total_upsert_failures} opportunity upsert(s) failed — check logs for Supabase errors")
         any_failures = True
 
     # Remove opportunities whose deadline has passed
@@ -170,6 +177,7 @@ def run_legacy_pipeline(run_agentic):
         deleted_count = delete_expired_opportunities()
     except Exception as e:
         logger.error(f"Expired cleanup failed: {e}", exc_info=True)
+        _annotate_error(f"Expired cleanup failed: {e}")
         deleted_count = f"FAILED: {e}"
         any_failures = True
 

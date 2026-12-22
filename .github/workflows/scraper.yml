@@ -15,6 +15,33 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Check required secrets
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          missing=0
+          for name in GROQ_API_KEY NEXT_PUBLIC_SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub secret: $name"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then exit 1; fi
+          case "$NEXT_PUBLIC_SUPABASE_URL" in
+            https://*.supabase.co) ;;
+            *) echo "::error::NEXT_PUBLIC_SUPABASE_URL is invalid; expected https://<project-ref>.supabase.co"; exit 1 ;;
+          esac
+          case "$SUPABASE_SERVICE_ROLE_KEY" in
+            sb_secret_*|eyJ*) ;;
+            *) echo "::error::SUPABASE_SERVICE_ROLE_KEY is invalid; expected the service-role/secret key"; exit 1 ;;
+          esac
+          case "$GROQ_API_KEY" in
+            gsk_*) ;;
+            *) echo "::error::GROQ_API_KEY is invalid; expected a key starting with gsk_"; exit 1 ;;
+          esac
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -35,21 +62,6 @@ jobs:
           pip install -r scraper/requirements.txt
           playwright install chromium --with-deps || true
           crawl4ai-setup || true
-
-      - name: Check required secrets
-        env:
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: |
-          missing=0
-          for name in GROQ_API_KEY NEXT_PUBLIC_SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing GitHub secret: $name"
-              missing=1
-            fi
-          done
-          exit $missing
 
       - name: Run Scraper Pipeline
         env:
