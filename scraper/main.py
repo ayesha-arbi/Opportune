@@ -12,7 +12,7 @@ from scraper.sources.wordpress import scrape_wordpress_source
 from scraper.sources.youthop import scrape_youthop
 from scraper.sources.for9a import scrape_for9a
 from scraper.config import SOURCES
-from scraper.db import upsert_opportunity, delete_expired_opportunities
+from scraper.db import upsert_opportunity, delete_expired_opportunities, verify_database_access
 from scraper.agentic_crawler import main as run_agentic_crawler
 
 # Import multi-agent pipeline
@@ -31,6 +31,14 @@ logger = logging.getLogger("scraper.main")
 
 def main():
     logger.info("=== Starting Opportune Scraper Pipeline ===")
+
+    # Fail fast (non-zero exit) if Supabase credentials are missing or broken
+    # instead of silently collecting items and writing nothing.
+    try:
+        verify_database_access()
+    except Exception as e:
+        logger.error(f"Database preflight failed: {e}")
+        sys.exit(1)
 
     # Check which pipeline to use
     use_agents = os.environ.get("USE_MULTI_AGENT_PIPELINE", "false").lower() == "true"
@@ -107,6 +115,7 @@ def run_legacy_pipeline(run_agentic):
 
     summary: List[Dict[str, Any]] = []
     any_failures = False
+    total_upsert_failures = 0
 
     for source in sources:
         name = source["name"]
@@ -115,20 +124,31 @@ def run_legacy_pipeline(run_agentic):
             items = source["fn"](limit=5)
             extracted_count = len(items)
             upserted_count = 0
+            upsert_failures = 0
 
             for item in items:
                 success = upsert_opportunity(item.model_dump())
                 if success:
                     upserted_count += 1
+                else:
+                    upsert_failures += 1
 
-            status = "SUCCESS" if extracted_count > 0 else "NO_ITEMS"
+            total_upsert_failures += upsert_failures
+            if extracted_count == 0:
+                status = "NO_ITEMS"
+            elif upserted_count == 0:
+                status = f"UPSERT_FAILED: {upsert_failures}"
+            elif upsert_failures > 0:
+                status = f"PARTIAL: {upsert_failures} upsert failures"
+            else:
+                status = "SUCCESS"
             summary.append({
                 "source": name,
                 "extracted": extracted_count,
                 "upserted": upserted_count,
                 "status": status,
             })
-            logger.info(f"Source {name} finished: Extracted {extracted_count}, Upserted {upserted_count}")
+            logger.info(f"Source {name} finished: Extracted {extracted_count}, Upserted {upserted_count}, Upsert failures {upsert_failures}")
 
         except Exception as e:
             logger.error(f"Source {name} failed with error: {e}", exc_info=True)
@@ -140,9 +160,18 @@ def run_legacy_pipeline(run_agentic):
             })
             any_failures = True
 
+    if total_upsert_failures > 0:
+        logger.error(f"{total_upsert_failures} opportunity upsert(s) failed.")
+        any_failures = True
+
     # Remove opportunities whose deadline has passed
     logger.info("--- Deleting expired opportunities ---")
-    deleted_count = delete_expired_opportunities()
+    try:
+        deleted_count = delete_expired_opportunities()
+    except Exception as e:
+        logger.error(f"Expired cleanup failed: {e}", exc_info=True)
+        deleted_count = f"FAILED: {e}"
+        any_failures = True
 
     # Print Summary Table
     print("\n" + "=" * 60)

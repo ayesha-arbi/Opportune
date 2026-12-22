@@ -1,6 +1,8 @@
+import base64
+import datetime
+import json
 import os
 import logging
-import datetime
 from typing import Optional, Dict, Any
 from supabase import create_client, Client
 
@@ -22,6 +24,51 @@ def get_supabase_client() -> Client:
 
     _client = create_client(url, key)
     return _client
+
+def _validate_service_key(key: str) -> None:
+    if key.startswith("sb_publishable_"):
+        raise RuntimeError(
+            "SUPABASE_SERVICE_ROLE_KEY is a publishable/anon key; the scraper needs the service-role/secret key"
+        )
+    parts = key.split(".")
+    if len(parts) == 3:
+        try:
+            payload = parts[1] + "=" * (-len(parts[1]) % 4)
+            decoded = json.loads(base64.urlsafe_b64decode(payload))
+            role = decoded.get("role")
+            if role and role != "service_role":
+                raise RuntimeError(
+                    f"SUPABASE_SERVICE_ROLE_KEY has role '{role}', expected 'service_role'"
+                )
+        except RuntimeError:
+            raise
+        except Exception:
+            pass
+
+def verify_database_access() -> None:
+    """Fail fast with a clear message when DB credentials are missing or invalid."""
+    url = os.environ.get("NEXT_PUBLIC_SUPABASE_URL") or os.environ.get("SUPABASE_URL")
+    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+    missing = [
+        name
+        for name, value in (
+            ("NEXT_PUBLIC_SUPABASE_URL", url),
+            ("SUPABASE_SERVICE_ROLE_KEY", key),
+        )
+        if not value
+    ]
+    if missing:
+        raise RuntimeError(
+            "Missing required database environment variables: " + ", ".join(missing)
+        )
+    assert key is not None
+    _validate_service_key(key)
+    try:
+        supabase = get_supabase_client()
+        supabase.table("opportunities").select("id").limit(1).execute()
+    except Exception as e:
+        raise RuntimeError(f"Supabase connection check failed: {e}") from e
+    logger.info("Supabase database connection verified.")
 
 def upsert_opportunity(data: Dict[str, Any]) -> bool:
     try:
@@ -61,7 +108,8 @@ def delete_expired_opportunities() -> int:
     """Hard-delete opportunities whose deadline has passed.
 
     Cascades to user_opportunities and opportunity_research so the app only
-    ever holds fresh, actionable opportunities.
+    ever holds fresh, actionable opportunities. Raises on DB errors so the
+    pipeline fails loudly instead of reporting a false success.
     """
     try:
         supabase = get_supabase_client()
@@ -85,5 +133,4 @@ def delete_expired_opportunities() -> int:
         logger.info(f"Deleted {deleted} expired opportunities.")
         return deleted
     except Exception as e:
-        logger.error(f"Error deleting expired opportunities: {e}")
-        return 0
+        raise RuntimeError(f"Error deleting expired opportunities: {e}") from e
