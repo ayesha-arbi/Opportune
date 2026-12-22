@@ -28,10 +28,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 try:
     from scraper.db import upsert_opportunity
     from scraper.llm import extract_opportunity_json
+    from scraper.schema import OpportunityExtracted
 except ImportError:
     # Fallback imports for standalone execution
     from db import upsert_opportunity
     from llm import extract_opportunity_json
+    from schema import OpportunityExtracted
 
 logging.basicConfig(
     level=logging.INFO,
@@ -485,10 +487,15 @@ async def _crawl_loop(
             # Some models return a JSON array of opportunities instead of a
             # single object — normalize to a list of dicts.
             items = extracted if isinstance(extracted, list) else [extracted]
-            found = [
-                item for item in items
-                if isinstance(item, dict) and item.get("title")
-            ]
+            validated = []
+            for item in items:
+                if not isinstance(item, dict) or not item.get("title"):
+                    continue
+                try:
+                    validated.append(OpportunityExtracted(**item).model_dump())
+                except Exception as e:
+                    logger.warning(f"Skipping invalid opportunity from {url}: {e}")
+            found = validated
             if found:
                 opportunities.extend(found)
                 titles = ", ".join(item["title"] for item in found[:3])

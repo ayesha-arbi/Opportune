@@ -66,7 +66,7 @@ Return a JSON object with these keys:
 - description (string or null)
 - type (one of: 'hackathon', 'fellowship', 'competition', 'research', 'grant', 'other')
 - field_tags (array of string tags e.g. ['ai', 'web3'])
-- eligibility (object with optional 'edu_level', 'region' or null)
+- eligibility (object with optional 'edu_level' (array of strings e.g. ['undergraduate']) and 'region' (array of strings e.g. ['global']), or null)
 - organizer (string or null)
 - location (string or null)
 - is_remote (boolean)

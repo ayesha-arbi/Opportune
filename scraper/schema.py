@@ -1,6 +1,50 @@
 import datetime
+import re
 from typing import List, Optional, Literal, Dict, Any
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+def normalize_string_list(value: Any) -> List[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        parts = re.split(r"[,;]+", value)
+    elif isinstance(value, list):
+        parts = [str(item) for item in value if item is not None]
+    else:
+        parts = [str(value)]
+    return [part.strip() for part in parts if part and part.strip()]
+
+
+def normalize_eligibility(value: Any) -> Optional[Dict[str, Any]]:
+    if not isinstance(value, dict):
+        return None
+    result = dict(value)
+    for key in ("edu_level", "region"):
+        raw = result.get(key)
+        if raw is None:
+            result.pop(key, None)
+            continue
+        items = normalize_string_list(raw)
+        if items:
+            result[key] = items
+        else:
+            result.pop(key, None)
+    if "age_max" in result:
+        raw_age = result.get("age_max")
+        if raw_age is None or isinstance(raw_age, bool):
+            result.pop("age_max", None)
+        elif isinstance(raw_age, (int, float)):
+            pass
+        elif isinstance(raw_age, str):
+            try:
+                number = float(raw_age.strip())
+                result["age_max"] = int(number) if number.is_integer() else number
+            except ValueError:
+                result.pop("age_max", None)
+        else:
+            result.pop("age_max", None)
+    return result
 
 OpportunityType = Literal[
     "hackathon", "fellowship", "competition", "research", "grant", "other"
@@ -46,13 +90,12 @@ class OpportunityExtracted(BaseModel):
     @field_validator("field_tags", mode="before")
     @classmethod
     def coerce_field_tags(cls, v: Any) -> List[str]:
-        if v is None:
-            return []
-        if isinstance(v, str):
-            return [v]
-        if isinstance(v, list):
-            return [str(tag) for tag in v if tag is not None]
-        return []
+        return normalize_string_list(v)
+
+    @field_validator("eligibility", mode="before")
+    @classmethod
+    def coerce_eligibility(cls, v: Any) -> Optional[Dict[str, Any]]:
+        return normalize_eligibility(v)
 
     @model_validator(mode="after")
     def validate_deadline_not_expired(self) -> "OpportunityExtracted":

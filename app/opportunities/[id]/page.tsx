@@ -9,7 +9,7 @@ import { OpportunityResearchPanel } from "@/components/opportunities/Opportunity
 import { parseReport, deadlineCheck } from "@/lib/ai/agents/research";
 import { parseApplicationPlan } from "@/lib/ai/agents/application";
 import { educationLabel } from "@/lib/constants";
-import { isUuid } from "@/lib/utils";
+import { isUuid, normalizeEligibility, toStringList } from "@/lib/utils";
 import type { ResearchReport } from "@/lib/ai/agents/types";
 import type { Opportunity, TrackerStatus } from "@/types/database";
 
@@ -109,11 +109,12 @@ export default async function OpportunityDetailPage({
     : null;
 
   const applyUrl = opp.application_url ?? opp.source_url;
-  const eligibility = opp.eligibility ?? {};
+  const eligibility = normalizeEligibility(opp.eligibility) ?? {};
   const eduLevels = (eligibility.edu_level ?? [])
     .map((level) => educationLabel(level) ?? level)
     .join(", ");
   const regions = eligibility.region ?? [];
+  const fieldTags = toStringList(opp.field_tags);
 
   return (
     <AppShell>
@@ -204,9 +205,9 @@ export default async function OpportunityDetailPage({
                 }
               />
             </div>
-            {opp.field_tags.length > 0 ? (
+            {fieldTags.length > 0 ? (
               <div className="mt-4 flex flex-wrap gap-1.5">
-                {opp.field_tags.map((tag) => (
+                {fieldTags.map((tag) => (
                   <span
                     key={tag}
                     className="rounded-full bg-tag px-3 py-1 text-xs font-medium text-[#5E4547]"

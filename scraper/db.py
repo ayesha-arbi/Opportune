@@ -6,6 +6,11 @@ import logging
 from typing import Optional, Dict, Any
 from supabase import create_client, Client
 
+try:
+    from scraper.schema import normalize_eligibility, normalize_string_list
+except ImportError:
+    from schema import normalize_eligibility, normalize_string_list
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("scraper.db")
 
@@ -78,8 +83,8 @@ def upsert_opportunity(data: Dict[str, Any]) -> bool:
             "title": data["title"],
             "description": data.get("description"),
             "type": data.get("type", "other"),
-            "field_tags": data.get("field_tags", []),
-            "eligibility": data.get("eligibility"),
+            "field_tags": normalize_string_list(data.get("field_tags")),
+            "eligibility": normalize_eligibility(data.get("eligibility")),
             "organizer": data.get("organizer"),
             "location": data.get("location"),
             "is_remote": data.get("is_remote", False),

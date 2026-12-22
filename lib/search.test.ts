@@ -139,4 +139,21 @@ describe("filterByEducationAndKeywords", () => {
     }, true);
     expect(result.map((r) => r.id)).toContain(mlOpp.id);
   });
+
+  it("handles string eligibility and field_tags from scraped rows", () => {
+    const malformed = makeOpportunity({
+      id: "00000000-0000-0000-0000-000000000006",
+      title: "DESY Summer Student Program",
+      field_tags: "machine learning" as unknown as string[],
+      eligibility: {
+        edu_level: "undergraduate, graduate" as unknown as string[],
+        region: "global" as unknown as string[],
+      },
+    });
+    const result = filterByEducationAndKeywords([malformed], {
+      education_level: "graduate",
+      keywords: ["machine learning"],
+    });
+    expect(result.map((r) => r.id)).toEqual([malformed.id]);
+  });
 });

@@ -19,7 +19,15 @@ const FILTERS: { value: "all" | TrackerStatus; label: string }[] = [
   { value: "rejected", label: "Rejected" },
 ];
 
-export function TrackerTable({ items }: { items: TrackerItem[] }) {
+export function TrackerTable({
+  items,
+  onStatusChanged,
+  onRemoved,
+}: {
+  items: TrackerItem[];
+  onStatusChanged: (itemId: string, status: TrackerStatus) => void;
+  onRemoved: (itemId: string) => void;
+}) {
   const [filter, setFilter] = useState<"all" | TrackerStatus>("all");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -48,6 +56,7 @@ export function TrackerTable({ items }: { items: TrackerItem[] }) {
         } | null;
         throw new Error(body?.error ?? "Could not update status");
       }
+      onStatusChanged(item.id, status);
     } catch (updateError) {
       setError(
         updateError instanceof Error
@@ -83,6 +92,8 @@ export function TrackerTable({ items }: { items: TrackerItem[] }) {
         } | null;
         throw new Error(body?.error ?? "Could not remove this item");
       }
+      if (expandedId === item.id) setExpandedId(null);
+      onRemoved(item.id);
     } catch (deleteError) {
       setError(
         deleteError instanceof Error

@@ -1,6 +1,7 @@
 import {
   isOpportunityType,
   OPPORTUNITY_TYPES,
+  toStringList,
 } from "@/lib/utils";
 import type { Opportunity, OpportunityType } from "@/types/database";
 
@@ -148,7 +149,7 @@ export function filterByEducationAndKeywords(
   const edu = args.education_level?.toLowerCase();
   if (edu && edu !== "any") {
     result = result.filter((row) => {
-      const levels = (row.eligibility?.edu_level ?? []).map((level) =>
+      const levels = toStringList(row.eligibility?.edu_level).map((level) =>
         level.toLowerCase(),
       );
       return (
@@ -167,7 +168,7 @@ export function filterByEducationAndKeywords(
     const expandedKeywords = expandSearchKeywords(rawKeywords);
     result = result.filter((row) => {
       const haystack =
-        `${row.title} ${row.description ?? ""} ${(row.field_tags ?? []).join(" ")} ${row.organizer ?? ""}`.toLowerCase();
+        `${row.title} ${row.description ?? ""} ${toStringList(row.field_tags).join(" ")} ${row.organizer ?? ""}`.toLowerCase();
       if (looseKeywords) {
         return expandedKeywords.some((keyword) => haystack.includes(keyword));
       }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { authHeader } from "@/lib/supabase/client";
 import { AppShell } from "@/components/common/AppShell";
 import { TrackerTable, type TrackerItem } from "@/components/tracker/TrackerTable";
+import type { TrackerStatus } from "@/types/database";
 
 export default function TrackerPage() {
   const [items, setItems] = useState<TrackerItem[] | null>(null);
@@ -37,6 +38,31 @@ export default function TrackerPage() {
     void load();
   }, [load]);
 
+  const applyStatusChange = useCallback((itemId: string, status: TrackerStatus) => {
+    setItems((current) =>
+      current
+        ? current.map((item) =>
+            item.id === itemId
+              ? {
+                  ...item,
+                  status,
+                  applied_at:
+                    status === "applied" && !item.applied_at
+                      ? new Date().toISOString()
+                      : item.applied_at,
+                }
+              : item,
+          )
+        : current,
+    );
+  }, []);
+
+  const removeItem = useCallback((itemId: string) => {
+    setItems((current) =>
+      current ? current.filter((item) => item.id !== itemId) : current,
+    );
+  }, []);
+
   return (
     <AppShell>
       <div className="px-6 py-8 lg:px-10">
@@ -64,7 +90,11 @@ export default function TrackerPage() {
               </button>
             </div>
           ) : (
-            <TrackerTable items={items} />
+            <TrackerTable
+              items={items}
+              onStatusChanged={applyStatusChange}
+              onRemoved={removeItem}
+            />
           )}
         </div>
       </div>

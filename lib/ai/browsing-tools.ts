@@ -4,6 +4,7 @@
  */
 
 import { groqChatCompletion } from './groq';
+import { normalizeEligibility, toStringList } from '@/lib/utils';
 
 interface GroqMessage {
   role: "system" | "user" | "assistant" | "tool";
@@ -299,7 +300,7 @@ Return a JSON object with these keys:
 - description (string or null)
 - type (one of: 'hackathon', 'fellowship', 'competition', 'research', 'grant', 'other')
 - field_tags (array of string tags e.g. ['ai', 'web3'])
-- eligibility (object with optional 'edu_level', 'region' or null)
+- eligibility (object with optional 'edu_level' (array of strings e.g. ['undergraduate']) and 'region' (array of strings e.g. ['global']), or null)
 - organizer (string or null)
 - location (string or null)
 - is_remote (boolean)
@@ -342,12 +343,12 @@ Return a JSON object with these keys:
       return null;
     }
 
-    // Ensure source fields are set
+    // Ensure source fields and loosely shaped fields are normalized
     extracted.source_url = sourceUrl;
     extracted.source_name = sourceName;
-    if (fieldTags.length > 0) {
-      extracted.field_tags = fieldTags;
-    }
+    extracted.eligibility = normalizeEligibility(extracted.eligibility);
+    extracted.field_tags =
+      fieldTags.length > 0 ? fieldTags : toStringList(extracted.field_tags);
 
     return extracted;
   } catch (error) {
